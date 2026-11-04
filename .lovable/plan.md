@@ -1,63 +1,49 @@
-# Técnico age sobre colegas da mesma OS
+# CNPJ da unidade no cabeçalho da OS (só exibição)
 
-## O que já existe (lido no código)
-- `resolveScope` (timeSessions.functions.ts l.299): ids pedidos precisam estar vinculados à OS (`service_order_technicians` + técnico principal); senão "Técnico não vinculado a esta OS.". Com `requireExplicitScope`, vazio é rejeitado.
-- `startWork` / `pauseWork` / `resumeWork` / `finishWork` chamam `assertOrderTimeAccess` (admin OU `user_is_order_technician`) e gravam `created_by = context.userId` nas sessões novas.
-- `startWork` com técnico encerrado já abre uma sessão nova ("Voltar a trabalhar" usa esse caminho).
-- **Lacunas encontradas:** (a) `resolveScope` NÃO confere se o técnico alvo está ativo; (b) `startWork`/`resumeWork` não recusam OS fechada (finished/review/approved/cancelled) no servidor — só a tela esconde; (c) a pausa/encerramento gravam o ator em `adjusted_by`? Só no fechamento automático; pausa/encerramento manuais serão conferidos e, se não gravam o ator, passam a gravar em `metadata.actor_user_id` (sem migration).
+## Situação atual (conferida no código)
+- Cabeçalho do detalhe (`src/routes/_app.ordens.$id.tsx`, linhas ~360–362): campo "Cliente" mostra `order.client.cnpj` formatado com `maskCNPJ`. Campo "Unidade" mostra nome + cidade/UF, sem CNPJ.
+- A consulta da OS (`ORDER_SELECT` em `src/lib/api/serviceOrders.functions.ts`, linha 23) **já traz** `client_units.cnpj`, e o tipo `ClientUnitLite` já tem `cnpj`. Não precisa mudar consulta nem servidor.
 
-## 1. Ações por linha nos colegas (OrderTeamCard)
-- `teamRowActions`: remover a regra `!isAdmin && !isOwnRow → []`. Técnico da OS recebe nas linhas dos colegas as mesmas ações do admin: Iniciar, Pausar, Retomar, Encerrar, Voltar a trabalhar. Continua tudo só com OS `running`.
-- Técnico não vinculado à OS: nenhuma ação (novo parâmetro `isOrderTechnician`).
-- Ação em outra pessoa pede confirmação curta inline (mesmo padrão do "Confirmar encerramento"): "Voltar a trabalhar para José?", "Pausar José?", "Encerrar José?", "Iniciar para José?". Na própria linha, comportamento igual ao de hoje.
-- Na linha do colega o rótulo usa a forma neutra ("Iniciar", "Pausar", "Retomar", "Reabrir tempo" → passa a ser "Voltar a trabalhar" também, para ficar igual ao pedido; "Encerrar").
-- "Iniciar minhas horas" (própria linha) continua usando `team_start_own`, sem mudança.
+## Regra exata
+Uma função pura nova, `getOrderHeaderCnpj(order)`, em `src/lib/serviceOrders/headerCnpj.ts`:
+1. Unidade selecionada com CNPJ → `{ label: "CNPJ", value: maskCNPJ(unit.cnpj), source: "unit" }`.
+2. Senão, cliente com CNPJ → `{ label: "CNPJ (cliente)", value: maskCNPJ(client.cnpj), source: "client" }`.
+3. Senão → `null` (nada exibido).
 
-## 2. Botão "Voltar a trabalhar com a equipe" (ServiceOrderTimeControl)
-- Aparece quando há pelo menos um técnico encerrado ou pausado e a OS está `running` (admin e técnico da OS).
-- Abre um diálogo novo `ResumeTeamDialog` listando encerrados e pausados, cada um com caixa marcada; o usuário pode desmarcar. Botão confirmar desabilitado com zero marcados.
-- Ao confirmar: pausados → `resumeWork({ technicianIds, requireExplicitScope: true })`; encerrados → `startWork({ technicianIds, requireExplicitScope: true })`. Em andamento e nunca iniciados não aparecem.
-- "Retomar a equipe (N)" atual é substituído por esse botão quando houver encerrados; se só houver pausados, mantém o fluxo atual também com confirmação de lista (mesmo diálogo).
-- Nunca reinício automático: "Iniciar para a equipe" continua só para quem nunca iniciou.
+CNPJ vazio/só espaços conta como ausente. No cabeçalho, o campo "Cliente" mostra `Nome · {label} {value}`.
 
-## 3. Servidor
-- Todas as ações novas enviam `technicianIds` explícitos + `requireExplicitScope: true`.
-- `resolveScope` passa a recusar técnico inativo ("Técnico inativo.") — leitura de `technicians.active`.
-- `startWork`, `resumeWork`, `pauseWork`, `finishWork` passam a recusar OS fora de `running` quando vêm do card da equipe (`requireExplicitScope`), preservando o caminho legado que coloca OS pending/dispatched/transit em `running` ao iniciar.
-- Ator registrado: `created_by` nas sessões novas (já existe); pausa/encerramento gravam `metadata.actor_user_id` se hoje não registram ninguém.
-- Extrair a validação pura para `src/lib/serviceOrders/teamScope.ts` (`validateTeamScope({ requested, assigned, activeIds })`) para poder testar sem banco.
-- Sem migration, sem mudança de RLS, sem escrita no banco durante a validação.
+## Fallback recomendado: CNPJ do cliente com rótulo "CNPJ (cliente)"
+- 47 OS sem unidade + 1 com unidade sem CNPJ: esconder o CNPJ apagaria uma informação que hoje aparece e que o escritório usa para faturar.
+- O rótulo diferente evita confundir com o CNPJ da filial, que era o problema relatado.
+- Nada some do cadastro nem do banco.
 
-## 4. Sem regressão
-- Admin: mesmas ações e rótulos de hoje (só ganha a confirmação ao agir em outra pessoa? Não: admin fica igual, sem confirmação extra).
-- Selos derivados (`summarizeOrderTime`) não mudam; voltam sozinhos a Em execução / Pausada / Finalizada pelo técnico conforme as sessões.
-- Apuração, revisão, PDF, `team_link_technicians`, `team_start_own` inalterados.
-
-## Testes (Vitest)
-- `teamActions.test.ts`: técnico vê Pausar/Encerrar em colega em andamento, Retomar/Encerrar em pausado, Voltar a trabalhar em encerrado, Iniciar em nunca iniciado; técnico não vinculado → nenhuma ação; admin inalterado (todos os casos atuais); OS não-running → nada.
-- `teamScope.test.ts`: vazio rejeitado; alvo não vinculado rejeitado; alvo inativo rejeitado; seleção parcial devolve só os marcados.
-- Novo `resumeTeamSelection` (puro): separa marcados em `resumeIds` (pausados) e `restartIds` (encerrados); desmarcados ficam de fora; em andamento/idle nunca entram.
-- `displayStatus.test.ts`: sequência #1267 — os dois encerrados → Finalizada pelo técnico; técnico volta José → Em execução; pausa José com Matheus encerrado → Pausada; encerra → Finalizada pelo técnico.
-- Os testes atuais continuam passando (exceto a falha antiga de Leitos Aramados).
+## Lugares que mostram CNPJ/cabeçalho — mudam ou não
+| Lugar | Mostra CNPJ hoje? | Muda? |
+|---|---|---|
+| Cabeçalho do detalhe da OS (computador e celular, mesmo componente) | CNPJ do cliente | **Sim** |
+| Lista de OS (ServiceOrderIslandRow, celular e computador), ServiceOrderCard, TechnicianOrderCard | Não mostram CNPJ | Não |
+| PDF / impressão / download da OS (`ServiceOrderReportDocument`, usado por `/ordens/$id/imprimir`) | Componente separado. Já mostra os dois: "CNPJ da empresa" (cliente) e "CNPJ da unidade" | **Não** — não usa o mesmo componente e já está correto |
+| Relatórios (ReportOrdersTable, ManagerialReportDocument) | Mostram os dois CNPJs separados | Não |
+| Cadastro de clientes/unidades | — | Não |
 
 ## Arquivos
-- `src/lib/serviceOrders/teamActions.ts` (+ teste)
-- `src/lib/serviceOrders/teamScope.ts` (novo, + teste)
-- `src/components/ordens/OrderTeamCard.tsx`
-- `src/components/ordens/ResumeTeamDialog.tsx` (novo)
-- `src/components/ordens/ServiceOrderTimeControl.tsx`
-- `src/routes/_app.ordens.$id.tsx` (passar `isOrderTechnician`, roteamento das ações de colega)
-- `src/lib/api/timeSessions.functions.ts` (`resolveScope`, guarda de status)
-- `src/lib/serviceOrders/displayStatus.test.ts`, `AGENTS.md` (substituir a regra do card: técnico da OS age em todas as linhas), `roadmap.md`
+- `src/lib/serviceOrders/headerCnpj.ts` (novo, puro)
+- `src/lib/serviceOrders/headerCnpj.test.ts` (novo)
+- `src/routes/_app.ordens.$id.tsx` (só a linha do CNPJ no campo "Cliente")
+
+Sem migration, sem mudança de consulta, permissões ou banco; nenhuma escrita no banco.
+
+## Testes Vitest
+- Unidade com CNPJ (fixture #1265): `98248644004780` → "CNPJ 98.248.644/0047-80", fonte unidade, mesmo com cliente tendo CNPJ.
+- Unidade sem CNPJ → "CNPJ (cliente) 98.248.644/0001-06".
+- OS sem unidade → CNPJ do cliente com rótulo "(cliente)".
+- Sem unidade e cliente sem CNPJ → `null`.
+- Formatação: só dígitos e já mascarado dão o mesmo resultado; CNPJ vazio/espaços = ausente.
 
 ## Riscos
-- Um técnico pode pausar/encerrar um colega por engano; a confirmação reduz, e o ator fica registrado.
-- Duplo toque no diálogo: o servidor já pula quem está em andamento ("Já estava com tempo em andamento"), então não abre duas sessões; não é idempotente por chave como `team_start_own`.
-- Notificação: agir sobre colega não envia aviso (hoje também não).
-- Concorrência real técnico×técnico não será testada no banco (regra de não escrever em produção).
+- Baixo: muda uma linha visual. Se uma unidade tiver CNPJ errado no cadastro, ele passa a aparecer no cabeçalho (antes ficava oculto).
+- Após "Editar unidade", o cabeçalho atualiza junto com a OS recarregada (mesmo fluxo de hoje).
 
 ## Perguntas em aberto
-1. O admin também deve ver a confirmação curta ao agir sobre outra pessoa, ou fica como hoje (sem)? Proposta: como hoje.
-2. Na linha do colega encerrado, rótulo "Voltar a trabalhar" (proposta) ou manter "Reabrir tempo"?
-3. Avisar o colega por notificação quando outro técnico pausa/encerra/retoma o tempo dele? Proposta: não, nesta etapa.
-4. Recusar técnico inativo como alvo — confirma? (hoje não é recusado.)
+1. Fallback: "CNPJ (cliente)" (recomendado) ou não mostrar nada?
+2. O CNPJ deve ficar no campo "Cliente" (como hoje) ou passar para o campo "Unidade"? Proposta: manter em "Cliente" para não mexer no layout.
