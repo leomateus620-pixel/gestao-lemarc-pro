@@ -23,3 +23,4 @@
 - [x] "Voltar a trabalhar com a equipe" com lista para desmarcar
 - [x] Servidor: alvo ativo, OS em execução, ator registrado
 - [x] Testes Vitest
+- [x] CNPJ da unidade no cabeçalho da OS (sem fallback)

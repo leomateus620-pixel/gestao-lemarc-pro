@@ -30,7 +30,7 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/app/AppShell";
 import { useUserRole } from "@/hooks/useUserRole";
 import { toast as toastFn } from "sonner";
-import { maskCNPJ } from "@/lib/cnpj";
+import { getOrderHeaderCnpj } from "@/lib/serviceOrders/headerCnpj";
 import { GlassCard } from "@/components/app/GlassCard";
 import { SectionHeader } from "@/components/app/SectionHeader";
 import { PrimaryCTA } from "@/components/app/operations";
@@ -359,7 +359,10 @@ function OrdemDetalhe() {
           <dl className="lemarc-os-summary-grid mt-4">
             <DetailField icon={Building2} label="Cliente">
               {order.client?.name ?? "Sem cliente"}
-              {order.client?.cnpj ? ` · CNPJ ${maskCNPJ(order.client.cnpj)}` : ""}
+              {(() => {
+                const cnpj = getOrderHeaderCnpj(order);
+                return cnpj ? ` · ${cnpj}` : "";
+              })()}
             </DetailField>
             <DetailField icon={Building2} label="Unidade">
               {order.client_unit?.name ?? order.client?.unit ?? "Sem unidade específica"}
