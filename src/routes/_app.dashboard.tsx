@@ -34,8 +34,7 @@ import { TechnicianQuickActionCard } from "@/components/dashboard/TechnicianQuic
 import { useUserRole } from "@/hooks/useUserRole";
 import {
   useDashboardTechnicianTimeQuery,
-  useServiceOrdersQuery,
-  useTechniciansQuery,
+  useOrdersAndTechniciansData,
 } from "@/hooks/useServiceOrders";
 import {
   TECHNICIAN_NOTIFICATIONS_QUERY_KEY,
@@ -92,8 +91,7 @@ function TechnicianHome() {
   const { displayName, user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { data: orders } = useServiceOrdersQuery();
-  const { data: technicians } = useTechniciansQuery();
+  const { orders, technicians } = useOrdersAndTechniciansData();
   const { data: notifications = [] } = useTechnicianAssignedOrderNotificationsQuery();
   const markRead = useServerFn(markServiceOrderNotificationRead);
   const dismissNotification = useServerFn(dismissServiceOrderNotification);
@@ -392,7 +390,7 @@ function Dashboard() {
   const recentOrderIds = useMemo(() => recent.map((order) => order.id), [recent]);
   const { data: technicianTimeData } = useDashboardTechnicianTimeQuery(recentOrderIds);
   const technicianTimeByOrder = useMemo(
-    () => groupDashboardTechnicianTimeByOrder(technicianTimeData),
+    () => (technicianTimeData ? groupDashboardTechnicianTimeByOrder(technicianTimeData) : {}),
     [technicianTimeData],
   );
 
@@ -536,7 +534,15 @@ function Dashboard() {
           <div className="admin-recent-orders-grid grid items-start gap-4 md:gap-5 xl:grid-cols-2">
             {recent.map((order) => (
               <ServiceOrderCard key={order.id} order={order} variant="dashboard">
-                <OrderTechnicianTimeCard order={order} data={technicianTimeByOrder[order.id]} />
+                {technicianTimeData ? (
+                  <OrderTechnicianTimeCard order={order} data={technicianTimeByOrder[order.id]} />
+                ) : (
+                  // Tempo dos técnicos carrega depois, sem segurar o resto do painel.
+                  <div
+                    aria-hidden
+                    className="mt-3 h-20 animate-pulse rounded-2xl border border-white/10 bg-white/[0.05]"
+                  />
+                )}
               </ServiceOrderCard>
             ))}
           </div>

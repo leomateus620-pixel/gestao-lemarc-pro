@@ -3,8 +3,13 @@ import { Bell, Copy, Download, Loader2, Share } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { enableWebPush } from "@/lib/push/firebaseClient";
 import { canInstall, getPushStatus, onInstallAvailable, promptInstall, pushStatusLabels, showAndroidInstallGuide, type PushStatus } from "@/lib/push/pushStatus";
+
+// Firebase só é baixado quando o push é de fato ativado (fora do pacote inicial).
+async function enableWebPush() {
+  const mod = await import("@/lib/push/firebaseClient");
+  return mod.enableWebPush();
+}
 
 const SNOOZE_KEY = "lemarc:push-snoozed-session";
 const PROMPT_STATUSES: PushStatus[] = ["default", "needs-install", "denied", "in-app-browser", "unsupported"];

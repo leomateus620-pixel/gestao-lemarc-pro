@@ -2,7 +2,12 @@ import { useState } from "react";
 import { Bell, Check, ExternalLink, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { enableWebPush } from "@/lib/push/firebaseClient";
+
+// Firebase só é baixado quando o push é de fato ativado (fora do pacote inicial).
+async function enableWebPush() {
+  const mod = await import("@/lib/push/firebaseClient");
+  return mod.enableWebPush();
+}
 
 export function PushOptIn() {
   const [pending, setPending] = useState(false);

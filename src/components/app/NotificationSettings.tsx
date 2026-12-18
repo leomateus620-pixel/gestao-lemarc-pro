@@ -4,9 +4,14 @@ import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import { GlassCard } from "@/components/app/GlassCard";
 import { Button } from "@/components/ui/button";
-import { enableWebPush } from "@/lib/push/firebaseClient";
 import { sendTestPush } from "@/lib/api/push.functions";
 import { canInstall, getPushStatus, onInstallAvailable, promptInstall, pushStatusLabels, showAndroidInstallGuide, type PushStatus } from "@/lib/push/pushStatus";
+
+// Firebase só é baixado quando o push é de fato ativado (fora do pacote inicial).
+async function enableWebPush() {
+  const mod = await import("@/lib/push/firebaseClient");
+  return mod.enableWebPush();
+}
 
 export function NotificationSettings() {
   const [status, setStatus] = useState<PushStatus>("unsupported");

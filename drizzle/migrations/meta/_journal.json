@@ -15,6 +15,13 @@
       "when": 1792408095324,
       "tag": "0001_order_team_link_and_start",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797606701755,
+      "tag": "0002_performance_indexes",
+      "breakpoints": true
     }
   ]
 }

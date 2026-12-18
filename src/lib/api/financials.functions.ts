@@ -255,6 +255,10 @@ function normalizeTechnicianHistory(row: any): TechnicianLaborHistoryRow {
   };
 }
 
+/** Colunas lidas por normalizeFinancials (sem created_at/updated_at). */
+const FINANCIAL_SUMMARY_SELECT =
+  "service_order_id, total_labor_minutes, total_labor_cents, displacement_type, displacement_count, displacement_km_total, displacement_rate_cents, displacement_total_cents, displacement_notes, displacement_decided, materials_total_cents, grand_total_cents, notes, finalized_at, finalized_by, labor_entries_adjusted_at, labor_entries_adjusted_by";
+
 function normalizeFinancials(row: any): OrderFinancials | null {
   if (!row) return null;
   return {
@@ -745,7 +749,7 @@ export const listServiceOrderFinancialSummaries = createServerFn({ method: "GET"
   .handler(async ({ context }) => {
     await assertAdmin(context);
     const sb = context.supabase as any;
-    const { data, error } = await sb.from("service_order_financials").select("*");
+    const { data, error } = await sb.from("service_order_financials").select(FINANCIAL_SUMMARY_SELECT);
     if (error) throw new Error(error.message);
     return (data ?? []).map(normalizeFinancials).filter(Boolean) as OrderFinancials[];
   });

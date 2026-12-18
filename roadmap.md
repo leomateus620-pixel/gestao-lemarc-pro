@@ -24,3 +24,4 @@
 - [x] Servidor: alvo ativo, OS em execução, ator registrado
 - [x] Testes Vitest
 - [x] CNPJ da unidade no cabeçalho da OS (sem fallback)
+- [x] Desempenho: lista de OS sem imagem da assinatura, consultas em paralelo, cache padrão, "Carregar mais" (40), Firebase sob demanda, 5 índices

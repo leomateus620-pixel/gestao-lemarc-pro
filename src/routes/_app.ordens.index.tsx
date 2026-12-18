@@ -5,7 +5,7 @@ import {
   inFieldDetail,
   type OrderTimeSummary,
 } from "@/lib/serviceOrders/displayStatus";
-import { Suspense, useMemo, type ReactNode } from "react";
+import { Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { zodValidator, fallback } from "@tanstack/zod-adapter";
 import { z } from "zod";
@@ -26,12 +26,14 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  useServiceOrderFinancialSummariesQuery,
-  useServiceOrdersQuery,
-} from "@/hooks/useServiceOrders";
-import { useAllUnitsQuery, useClientsFullQuery } from "@/hooks/useClients";
+import { useOrdersListData } from "@/hooks/useServiceOrders";
 import { formatBRL, formatHHmm } from "@/lib/serviceOrders/finance";
+import {
+  ORDER_LIST_PAGE_SIZE,
+  hasMoreToShow,
+  nextVisibleCount,
+  visibleSlice,
+} from "@/lib/serviceOrders/listPaging";
 import { filterByPeriod, type Period, type PeriodRange } from "@/lib/serviceOrders/period";
 import { isAlert, isIncomplete, statusBucket } from "@/lib/serviceOrders/status";
 import { getOrderTechnicians, getServiceOrderWorkedMinutes } from "@/lib/serviceOrders/technicians";
@@ -154,8 +156,8 @@ function OrdensList() {
   const { status, priority, client, unit, technician, sort, period, from, to, filtro, q } =
     Route.useSearch();
   const navigate = useNavigate({ from: "/ordens/" });
-  const { data: orders } = useServiceOrdersQuery();
-  const { data: financials } = useServiceOrderFinancialSummariesQuery();
+  // As 4 consultas da tela saem em paralelo (sem cascata).
+  const { orders, financials, registeredClients, registeredUnits } = useOrdersListData();
   const periodRange = useMemo<PeriodRange>(
     () => ({ from: from || undefined, to: to || undefined }),
     [from, to],
@@ -169,8 +171,6 @@ function OrdensList() {
     [orders, period, periodRange],
   );
   const kpis = useMemo(() => computeKpis(periodOrders, financialMap), [financialMap, periodOrders]);
-  const { data: registeredClients } = useClientsFullQuery();
-  const { data: registeredUnits } = useAllUnitsQuery();
   const options = useMemo(
     () => buildFilterOptions(periodOrders, client, unit, registeredClients, registeredUnits),
     [client, unit, periodOrders, registeredClients, registeredUnits],
@@ -195,6 +195,14 @@ function OrdensList() {
       })
       .sort((a, b) => compareOrders(a, b, sort as SortMode, financialMap));
   }, [client, financialMap, filtro, periodOrders, priority, q, sort, status, technician, timeState, unit]);
+
+  // Desenha 40 linhas por vez; qualquer mudança de filtro/busca/período/ordem
+  // volta ao início. KPIs e contadores usam sempre a lista completa.
+  const [visibleCount, setVisibleCount] = useState(ORDER_LIST_PAGE_SIZE);
+  useEffect(() => {
+    setVisibleCount(ORDER_LIST_PAGE_SIZE);
+  }, [status, priority, client, unit, technician, sort, period, from, to, filtro, q]);
+  const visibleOrders = useMemo(() => visibleSlice(filtered, visibleCount), [filtered, visibleCount]);
 
   const setSearch = (patch: Partial<SearchState>) =>
     navigate({ search: (prev: SearchState) => ({ ...prev, ...patch }) });
@@ -384,13 +392,30 @@ function OrdensList() {
             }
           />
         ) : (
-          filtered.map((order) => (
-            <ServiceOrderIslandRow
-              key={order.id}
-              order={order}
-              financials={financialMap.get(order.id) ?? null}
-            />
-          ))
+          <>
+            {visibleOrders.map((order) => (
+              <ServiceOrderIslandRow
+                key={order.id}
+                order={order}
+                financials={financialMap.get(order.id) ?? null}
+                timeSummary={timeState?.[order.id] ?? null}
+              />
+            ))}
+            <div className="flex flex-col items-center gap-2 pt-2">
+              <p className="text-[11px] font-semibold text-muted-foreground" aria-live="polite">
+                Mostrando {visibleOrders.length} de {filtered.length}
+              </p>
+              {hasMoreToShow(filtered.length, visibleCount) ? (
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((n) => nextVisibleCount(n, filtered.length))}
+                  className="lemarc-pressable inline-flex min-h-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] px-5 font-display text-[11px] font-black uppercase tracking-[0.1em] text-foreground hover:bg-white/[0.1]"
+                >
+                  Carregar mais
+                </button>
+              ) : null}
+            </div>
+          </>
         )}
       </section>
     </main>

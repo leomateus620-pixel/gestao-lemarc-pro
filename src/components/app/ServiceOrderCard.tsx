@@ -34,6 +34,7 @@ import {
   type OrderDisplayStatus,
 } from "@/lib/serviceOrders/displayStatus";
 import { getOrderFinancials } from "@/lib/api/financials.functions";
+import { getServiceOrder } from "@/lib/api/serviceOrders.functions";
 import { downloadServiceOrderReportPdf } from "@/lib/reports/serviceOrderDownload";
 import { useAuth } from "@/components/app/AuthContext";
 import {
@@ -333,6 +334,7 @@ function OpenOrderButton({ onOpen }: { onOpen: () => void }) {
 function OrderPdfButton({ order, className }: { order: ServiceOrder; className?: string }) {
   const [loading, setLoading] = useState(false);
   const fetchFinancials = useServerFn(getOrderFinancials);
+  const fetchFullOrder = useServerFn(getServiceOrder);
   const { displayName } = useAuth();
 
   const handleClick = async (event: MouseEvent<HTMLButtonElement>) => {
@@ -341,9 +343,14 @@ function OrderPdfButton({ order, className }: { order: ServiceOrder; className?:
     if (loading) return;
     setLoading(true);
     try {
-      const { entries, financials } = await fetchFinancials({ data: { orderId: order.id } });
+      // A lista não traz a imagem da assinatura: o PDF usa a OS completa.
+      const [fullOrder, { entries, financials }] = await Promise.all([
+        fetchFullOrder({ data: { id: order.id } }),
+        fetchFinancials({ data: { orderId: order.id } }),
+      ]);
+      if (!fullOrder) throw new Error("OS não encontrada");
       await downloadServiceOrderReportPdf({
-        order,
+        order: fullOrder,
         entries,
         financials,
         generatedAt: new Date(),

@@ -11,5 +11,6 @@ export function useTechnicianAssignedOrderNotificationsQuery() {
     queryKey: TECHNICIAN_NOTIFICATIONS_QUERY_KEY,
     queryFn: () => fetcher() as Promise<ServiceOrderNotification[]>,
     staleTime: 15_000,
+    refetchOnWindowFocus: true,
   });
 }

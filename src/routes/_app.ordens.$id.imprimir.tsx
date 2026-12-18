@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { queryOptions, useSuspenseQuery, useQuery } from "@tanstack/react-query";
+import { queryOptions, useSuspenseQueries, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { FileDown, Loader2, Printer } from "lucide-react";
 import { toast } from "sonner";
@@ -44,30 +44,34 @@ function PrintOSPage() {
   );
 }
 
-function PrintActions() {
-  const { id } = Route.useParams();
-  const { displayName } = useAuth();
+/** OS + financeiro + anexos de materiais em paralelo (sem cascata). */
+function usePrintData(id: string) {
   const orderFn = useServerFn(getServiceOrder);
   const finFn = useServerFn(getOrderFinancials);
   const matFn = useServerFn(listServiceOrderMaterialAttachments);
-  const { data: order } = useSuspenseQuery(
-    queryOptions({
-      queryKey: ["service-order", id],
-      queryFn: () => orderFn({ data: { id } }),
-    }),
-  );
-  const { data: fin } = useSuspenseQuery(
-    queryOptions({
-      queryKey: ["order-financials", id],
-      queryFn: () => finFn({ data: { orderId: id } }),
-    }),
-  );
-  const { data: materials = [] } = useSuspenseQuery(
-    queryOptions({
-      queryKey: ["service-order-materials", id],
-      queryFn: () => matFn({ data: { orderId: id } }),
-    }),
-  );
+  const [order, fin, materials] = useSuspenseQueries({
+    queries: [
+      queryOptions({
+        queryKey: ["service-order", id],
+        queryFn: () => orderFn({ data: { id } }),
+      }),
+      queryOptions({
+        queryKey: ["order-financials", id],
+        queryFn: () => finFn({ data: { orderId: id } }),
+      }),
+      queryOptions({
+        queryKey: ["service-order-materials", id],
+        queryFn: () => matFn({ data: { orderId: id } }),
+      }),
+    ],
+  });
+  return { order: order.data, fin: fin.data, materials: materials.data ?? [] };
+}
+
+function PrintActions() {
+  const { id } = Route.useParams();
+  const { displayName } = useAuth();
+  const { order, fin, materials } = usePrintData(id);
   const matSources = materials
     .filter((m) => Boolean(m.signed_url))
     .map((m) => ({ url: m.signed_url as string, fileName: m.file_name ?? null }));
@@ -126,27 +130,7 @@ function PrintActions() {
 function Body() {
   const { id } = Route.useParams();
   const { displayName } = useAuth();
-  const orderFn = useServerFn(getServiceOrder);
-  const finFn = useServerFn(getOrderFinancials);
-  const matFn = useServerFn(listServiceOrderMaterialAttachments);
-  const { data: order } = useSuspenseQuery(
-    queryOptions({
-      queryKey: ["service-order", id],
-      queryFn: () => orderFn({ data: { id } }),
-    }),
-  );
-  const { data: fin } = useSuspenseQuery(
-    queryOptions({
-      queryKey: ["order-financials", id],
-      queryFn: () => finFn({ data: { orderId: id } }),
-    }),
-  );
-  const { data: materials = [] } = useSuspenseQuery(
-    queryOptions({
-      queryKey: ["service-order-materials", id],
-      queryFn: () => matFn({ data: { orderId: id } }),
-    }),
-  );
+  const { order, fin, materials } = usePrintData(id);
   const matSources = materials
     .filter((m) => Boolean(m.signed_url))
     .map((m) => ({ url: m.signed_url as string, fileName: m.file_name ?? null }));

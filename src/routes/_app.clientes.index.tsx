@@ -8,8 +8,7 @@ import {
 } from "@/components/app/OperationalListChrome";
 import { Input } from "@/components/ui/input";
 import { ClientIslandRow } from "@/components/clientes/ClientIslandRow";
-import { useClientsFullQuery, useAllUnitsQuery } from "@/hooks/useClients";
-import { useServiceOrdersQuery } from "@/hooks/useServiceOrders";
+import { useClientsListData } from "@/hooks/useServiceOrders";
 import { isDone, isCancelled } from "@/lib/serviceOrders/status";
 
 export const Route = createFileRoute("/_app/clientes/")({
@@ -44,9 +43,7 @@ type OsFilter = "all" | "with" | "without";
 type SortMode = "name" | "open" | "recent";
 
 function ClientesList() {
-  const { data: clients } = useClientsFullQuery();
-  const { data: units } = useAllUnitsQuery();
-  const { data: orders } = useServiceOrdersQuery();
+  const { clients, units, orders } = useClientsListData();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [pendency, setPendency] = useState<PendencyFilter>("all");

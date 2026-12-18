@@ -1,8 +1,10 @@
 import { useOrderDisplayStatus } from "@/hooks/useServiceOrders";
 import {
   derivedBadgeTone,
+  displayFromSummary,
   pausedSubLabel,
   type OrderDisplayStatus,
+  type OrderTimeSummary,
 } from "@/lib/serviceOrders/displayStatus";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
@@ -37,7 +39,7 @@ import {
 } from "@/lib/serviceOrders/technicians";
 import type { OrderFinancials } from "@/types/financials";
 import { getOrderFinancials } from "@/lib/api/financials.functions";
-import { deleteServiceOrder } from "@/lib/api/serviceOrders.functions";
+import { deleteServiceOrder, getServiceOrder } from "@/lib/api/serviceOrders.functions";
 import { downloadServiceOrderReportPdf } from "@/lib/reports/serviceOrderDownload";
 import { useAuth } from "@/components/app/AuthContext";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -64,6 +66,12 @@ type ServiceOrderIslandRowProps = {
   order: ServiceOrder;
   financials?: OrderFinancials | null;
   compact?: boolean;
+  /**
+   * Resumo de tempo já carregado pela lista (null = sem resumo para esta OS).
+   * Quando informado, a linha não assina a consulta de tempo por conta própria;
+   * sem a prop (uso isolado), a linha busca o resumo sozinha.
+   */
+  timeSummary?: OrderTimeSummary | null;
 };
 
 const statusTone: Record<ServiceOrderStatus, string> = {
@@ -104,13 +112,31 @@ const nextAction: Partial<Record<ServiceOrderStatus, string>> = {
   review: "Aprovar cobrança",
 };
 
-export function ServiceOrderIslandRow({
+export function ServiceOrderIslandRow({ timeSummary, ...props }: ServiceOrderIslandRowProps) {
+  if (timeSummary !== undefined) {
+    return (
+      <ServiceOrderIslandRowView
+        {...props}
+        displayStatus={displayFromSummary(props.order.status, timeSummary)}
+      />
+    );
+  }
+  return <ServiceOrderIslandRowSelfLoaded {...props} />;
+}
+
+/** Uso isolado: a própria linha busca o resumo de tempo (mesmo selo derivado). */
+function ServiceOrderIslandRowSelfLoaded(props: Omit<ServiceOrderIslandRowProps, "timeSummary">) {
+  const displayStatus = useOrderDisplayStatus(props.order);
+  return <ServiceOrderIslandRowView {...props} displayStatus={displayStatus} />;
+}
+
+function ServiceOrderIslandRowView({
   order,
   financials = null,
   compact = false,
-}: ServiceOrderIslandRowProps) {
+  displayStatus,
+}: Omit<ServiceOrderIslandRowProps, "timeSummary"> & { displayStatus: OrderDisplayStatus }) {
   const [expanded, setExpanded] = useState(false);
-  const displayStatus = useOrderDisplayStatus(order);
   const technicians = useMemo(() => getOrderTechnicians(order), [order]);
   const clientName = clean(order.client?.name) ?? "Não informado";
   const hasUnit = Boolean(clean(order.client_unit?.name) ?? clean(order.client?.unit));
@@ -858,15 +884,21 @@ function getBillingStatus(order: ServiceOrder, financials: OrderFinancials | nul
 function useOrderPdfDownload(order: ServiceOrder) {
   const [loading, setLoading] = useState(false);
   const fetchFinancials = useServerFn(getOrderFinancials);
+  const fetchFullOrder = useServerFn(getServiceOrder);
   const { displayName } = useAuth();
 
   const download = async () => {
     if (loading) return;
     setLoading(true);
     try {
-      const { entries, financials } = await fetchFinancials({ data: { orderId: order.id } });
+      // A lista não traz a imagem da assinatura: o PDF usa a OS completa.
+      const [fullOrder, { entries, financials }] = await Promise.all([
+        fetchFullOrder({ data: { id: order.id } }),
+        fetchFinancials({ data: { orderId: order.id } }),
+      ]);
+      if (!fullOrder) throw new Error("OS não encontrada");
       await downloadServiceOrderReportPdf({
-        order,
+        order: fullOrder,
         entries,
         financials,
         generatedAt: new Date(),

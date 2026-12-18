@@ -5,11 +5,7 @@ import { AppShell } from "@/components/app/AppShell";
 import { CollaboratorIslandRow } from "@/components/colaboradores/CollaboratorIslandRow";
 import { formatMoneyOrZero, formatMinutes } from "@/components/colaboradores/format";
 import { Input } from "@/components/ui/input";
-import {
-  useServiceOrdersQuery,
-  useTechnicianLaborHistoryQuery,
-  useTechniciansQuery,
-} from "@/hooks/useServiceOrders";
+import { useCollaboratorsListData } from "@/hooks/useServiceOrders";
 import {
   buildCollaboratorOperationalDashboard,
   type CollaboratorOperationalStatus,
@@ -45,9 +41,7 @@ function ColaboradoresPage() {
 }
 
 function ColaboradoresContent() {
-  const { data: technicians } = useTechniciansQuery();
-  const { data: orders } = useServiceOrdersQuery();
-  const { data: laborHistory } = useTechnicianLaborHistoryQuery();
+  const { technicians, orders, laborHistory } = useCollaboratorsListData();
 
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("all");

@@ -7,26 +7,34 @@ import {
   listClientsFull,
 } from "@/lib/api/clients.functions";
 
+type Fetcher<T> = () => Promise<T>;
+
+export function clientsFullQueryOptions(
+  fetcher: Fetcher<Awaited<ReturnType<typeof listClientsFull>>>,
+) {
+  return queryOptions({
+    queryKey: ["clients", "full"],
+    queryFn: () => fetcher(),
+    staleTime: 30_000,
+  });
+}
+
+export function allUnitsQueryOptions(fetcher: Fetcher<Awaited<ReturnType<typeof listAllUnits>>>) {
+  return queryOptions({
+    queryKey: ["client-units", "all"],
+    queryFn: () => fetcher(),
+    staleTime: 30_000,
+  });
+}
+
 export function useClientsFullQuery() {
   const fetcher = useServerFn(listClientsFull);
-  return useSuspenseQuery(
-    queryOptions({
-      queryKey: ["clients", "full"],
-      queryFn: () => fetcher(),
-      staleTime: 30_000,
-    }),
-  );
+  return useSuspenseQuery(clientsFullQueryOptions(fetcher));
 }
 
 export function useAllUnitsQuery() {
   const fetcher = useServerFn(listAllUnits);
-  return useSuspenseQuery(
-    queryOptions({
-      queryKey: ["client-units", "all"],
-      queryFn: () => fetcher(),
-      staleTime: 30_000,
-    }),
-  );
+  return useSuspenseQuery(allUnitsQueryOptions(fetcher));
 }
 
 export function useClientDetailQuery(id: string) {
